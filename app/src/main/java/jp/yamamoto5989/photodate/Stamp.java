@@ -28,9 +28,11 @@ final class Stamp {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         p.setTypeface(font(c));
         p.setColor(s.color);
-        float size = Math.max(1f, s.size * scale);
-        float mx = Math.min(s.marginX * scale, w * 0.45f);
-        float my = Math.min(s.marginY * scale, h * 0.45f);
+        // % 指定のときは出力画像そのものの大きさが基準なので、scale は使わない
+        float size = s.percent ? Math.min(w, h) * s.sizePct / 100f : s.size * scale;
+        size = Math.max(1f, size);
+        float mx = Math.min(s.percent ? w * s.marginXPct / 100f : s.marginX * scale, w * 0.45f);
+        float my = Math.min(s.percent ? h * s.marginYPct / 100f : s.marginY * scale, h * 0.45f);
         p.setTextSize(size);
         Rect ink = new Rect();
         p.getTextBounds(text, 0, text.length(), ink);

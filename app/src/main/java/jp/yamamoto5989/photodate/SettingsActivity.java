@@ -33,8 +33,8 @@ public class SettingsActivity extends Activity {
     private EditText hex;
     private final SeekBar[] rgb = new SeekBar[3];
 
-    private interface IntSetter {
-        void set(int v);
+    private interface FloatSetter {
+        void set(float v);
     }
 
     @Override
@@ -73,7 +73,7 @@ public class SettingsActivity extends Activity {
             }
         };
         root.addView(preview, Ui.wide());
-        TextView hint = Ui.text(this, "プレビュー: 4000×3000px の写真の場合", 12);
+        TextView hint = Ui.text(this, "プレビュー: 4000×3000 の写真の場合", 12);
         hint.setGravity(Gravity.CENTER);
         root.addView(hint, Ui.wide());
 
@@ -143,11 +143,48 @@ public class SettingsActivity extends Activity {
         form.addView(hexRow, Ui.wide());
         setColor(s.color, null);
 
-        number(form, "文字サイズ (px)", s.size, Settings.MIN_SIZE, Settings.MAX_SIZE, 600, new IntSetter() {
-            public void set(int v) {
-                s.size = v;
+        heading(form, "サイズと距離の単位");
+        RadioGroup unit = new RadioGroup(this);
+        unit.setOrientation(LinearLayout.HORIZONTAL);
+        String[] unitNames = {"ピクセル (px)", "パーセント (%)"};
+        for (int i = 0; i < 2; i++) {
+            RadioButton b = new RadioButton(this);
+            b.setText(unitNames[i]);
+            b.setId(200 + i);
+            unit.addView(b);
+        }
+        unit.check(s.percent ? 201 : 200);
+        unit.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup g, int id) {
+                boolean p = id == 201;
+                if (p != s.percent) {
+                    s.percent = p;
+                    s.save(SettingsActivity.this);
+                    build();
+                }
             }
         });
+        form.addView(unit, Ui.wide());
+        if (s.percent) {
+            TextView note = Ui.text(this, "文字サイズは画像の短辺、距離は横が幅・縦が高さに対する割合です", 12);
+            form.addView(note, Ui.wide());
+        }
+
+        if (s.percent) {
+            number(form, "文字サイズ (%)", s.sizePct, Settings.MIN_SIZE_PCT, Settings.MAX_SIZE_PCT, 20f, 0.1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.sizePct = v;
+                        }
+                    });
+        } else {
+            number(form, "文字サイズ (px)", s.size, Settings.MIN_SIZE, Settings.MAX_SIZE, 600f, 1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.size = Math.round(v);
+                        }
+                    });
+        }
 
         heading(form, "位置");
         RadioGroup group = new RadioGroup(this);
@@ -169,16 +206,33 @@ public class SettingsActivity extends Activity {
         });
         form.addView(group, Ui.wide());
 
-        number(form, "角からの横方向の距離 (px)", s.marginX, 0, Settings.MAX_MARGIN, 1000, new IntSetter() {
-            public void set(int v) {
-                s.marginX = v;
-            }
-        });
-        number(form, "角からの縦方向の距離 (px)", s.marginY, 0, Settings.MAX_MARGIN, 1000, new IntSetter() {
-            public void set(int v) {
-                s.marginY = v;
-            }
-        });
+        if (s.percent) {
+            number(form, "角からの横方向の距離 (%)", s.marginXPct, 0f, Settings.MAX_MARGIN_PCT, 20f, 0.1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.marginXPct = v;
+                        }
+                    });
+            number(form, "角からの縦方向の距離 (%)", s.marginYPct, 0f, Settings.MAX_MARGIN_PCT, 20f, 0.1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.marginYPct = v;
+                        }
+                    });
+        } else {
+            number(form, "角からの横方向の距離 (px)", s.marginX, 0f, Settings.MAX_MARGIN, 1000f, 1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.marginX = Math.round(v);
+                        }
+                    });
+            number(form, "角からの縦方向の距離 (px)", s.marginY, 0f, Settings.MAX_MARGIN, 1000f, 1f,
+                    new FloatSetter() {
+                        public void set(float v) {
+                            s.marginY = Math.round(v);
+                        }
+                    });
+        }
 
         View reset = Ui.button(this, "初期設定に戻す");
         reset.setOnClickListener(new View.OnClickListener() {
@@ -203,29 +257,32 @@ public class SettingsActivity extends Activity {
     }
 
     /** 数値入力欄とスライダー。入力欄ではスライダーより大きい値も指定できる */
-    private void number(LinearLayout parent, String title, int value, final int min, final int max,
-                        final int sliderMax, final IntSetter setter) {
+    private void number(LinearLayout parent, String title, float value, final float min, final float max,
+                        final float sliderMax, final float step, final FloatSetter setter) {
         heading(parent, title);
+        final boolean whole = step >= 1f;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         final SeekBar bar = new SeekBar(this);
-        bar.setMax(sliderMax - min);
-        bar.setProgress(Math.min(value, sliderMax) - min);
+        bar.setMax(Math.round((sliderMax - min) / step));
+        bar.setProgress(Math.round((Math.min(value, sliderMax) - min) / step));
         bar.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
         final EditText edit = new EditText(this);
         edit.setSingleLine(true);
-        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
-        edit.setText(String.valueOf(value));
+        edit.setInputType(whole ? InputType.TYPE_CLASS_NUMBER
+                : InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        edit.setText(format(value, whole));
         edit.setGravity(Gravity.RIGHT);
         final boolean[] syncing = {false};
         bar.setOnSeekBarChangeListener(new Seek() {
             public void onProgressChanged(SeekBar b, int p, boolean user) {
                 if (!user) return;
+                float v = whole ? p * step + min : Math.round((p * step + min) * 10f) / 10f;
                 syncing[0] = true;
-                edit.setText(String.valueOf(p + min));
+                edit.setText(format(v, whole));
                 syncing[0] = false;
-                setter.set(p + min);
+                setter.set(v);
                 changed();
             }
         });
@@ -233,10 +290,10 @@ public class SettingsActivity extends Activity {
             public void afterTextChanged(Editable e) {
                 if (syncing[0]) return;
                 try {
-                    int v = Integer.parseInt(e.toString());
+                    float v = Float.parseFloat(e.toString());
                     if (v < min) return;
                     v = Math.min(v, max);
-                    bar.setProgress(Math.min(v, sliderMax) - min);
+                    bar.setProgress(Math.round((Math.min(v, sliderMax) - min) / step));
                     setter.set(v);
                     changed();
                 } catch (NumberFormatException ignored) {
@@ -244,8 +301,12 @@ public class SettingsActivity extends Activity {
             }
         });
         row.addView(bar, Ui.weighted());
-        row.addView(edit, new LinearLayout.LayoutParams(Ui.dp(this, 80), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(edit, new LinearLayout.LayoutParams(Ui.dp(this, 88), ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(row, Ui.wide());
+    }
+
+    private static String format(float v, boolean whole) {
+        return whole ? String.valueOf(Math.round(v)) : String.format(Locale.US, "%.1f", v);
     }
 
     private void setColor(int color, View source) {
